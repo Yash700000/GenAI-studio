@@ -1,0 +1,23 @@
+
+# Secret keys and credentials
+.env
+.env.*
+.streamlit/secrets.toml
+
+# Local database
+*.db
+*.sqlite
+*.sqlite3
+
+# Python virtual environments
+.venv/
+.venv-local/
+venv/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Other local files
+.DS_Store
+oauth_test.py
