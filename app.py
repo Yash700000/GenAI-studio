@@ -8,6 +8,7 @@ from google.genai import types
 from pypdf import PdfReader
 from docx import Document
 
+
 from database import (
     init_db,
     get_or_create_google_user,
@@ -16,7 +17,9 @@ from database import (
     get_user_profile,
     update_user_profile,
     get_all_users,
+    ensure_admin_role,
 )
+
 
 # ============================================================
 # GenAI Studio — Content Transformation Platform
@@ -30,7 +33,50 @@ st.set_page_config(
     layout="wide",
 )
 
+# ============================================================
+# Interface styling (loaded before login so every page gets the same theme)
+# ============================================================
+
+st.markdown(
+    """
+    <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    :root { color-scheme: dark; }
+    .stApp { background: radial-gradient(circle at 15% 10%, #282044 0, transparent 32%), #101018; color: #f5f3ff; font-family: 'Inter', sans-serif; }
+    .block-container { max-width: 1120px; padding-top: 2rem; padding-bottom: 3rem; }
+    [data-testid="stSidebar"] { background: linear-gradient(180deg, #191624 0%, #12111a 100%); border-right: 1px solid #302941; }
+    [data-testid="stSidebar"] .block-container { padding-top: 1.8rem; }
+    h1, h2, h3 { letter-spacing: -0.6px; }
+    .brand-row { display:flex; align-items:center; gap:12px; margin: 0 0 18px 0; }
+    .brand-mark { width:48px; height:48px; border-radius:16px; display:flex; align-items:center; justify-content:center; font-size:26px; color:#fff; background:linear-gradient(135deg,#a78bfa,#6366f1); box-shadow:0 8px 28px #8b5cf644; }
+    .brand-name { font-size:22px; font-weight:800; color:#f5f3ff; letter-spacing:-.7px; }
+    .brand-sub { color:#aaa2bd; font-size:12px; margin-top:2px; }
+    .login-wrap { max-width: 570px; margin: 7vh auto 0 auto; padding: 38px 40px; border:1px solid #39304d; border-radius:26px; background:linear-gradient(145deg,#211c30ee,#171621f2); box-shadow:0 24px 80px #0007; text-align:center; }
+    .login-icon { width:82px; height:82px; margin:0 auto 18px auto; display:flex; align-items:center; justify-content:center; border-radius:26px; font-size:42px; background:linear-gradient(135deg,#a78bfa,#6366f1); box-shadow:0 12px 36px #8b5cf655; }
+    .login-title { font-size:34px; font-weight:800; letter-spacing:-1.2px; color:#fff; margin:0 0 8px 0; }
+    .login-copy { color:#b8b1c8; font-size:15px; line-height:1.7; margin:0 auto 18px auto; max-width:410px; }
+    .login-note { color:#928aa5; font-size:12px; margin-top:14px; }
+    .hero { text-align:center; padding:34px 0 24px 0; }
+    .hero h1 { font-size:clamp(34px,5vw,48px); font-weight:800; letter-spacing:-1.8px; background:linear-gradient(90deg,#fff,#c4b5fd); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+    .hero p { color:#aaa2bd; font-size:16px; }
+    .stTextArea textarea, .stTextInput input { background:#1c1a27 !important; color:#f5f3ff !important; border:1px solid #3a334b !important; border-radius:13px !important; }
+    .stSelectbox div[data-baseweb="select"] > div { background:#1c1a27; border-color:#3a334b; color:#fff; border-radius:12px; }
+    .stButton > button, .stDownloadButton > button { border-radius:12px; font-weight:700; padding: .72rem 1rem; transition: all .2s ease; }
+    .stButton > button { background:linear-gradient(100deg,#a78bfa,#818cf8); color:#171322; border:0; }
+    .stButton > button:hover { background:linear-gradient(100deg,#c4b5fd,#a5b4fc); color:#171322; border:0; transform:translateY(-1px); }
+    .stDownloadButton > button { background:#272333; color:#f5f3ff; border:1px solid #49405e; }
+    [data-testid="stFileUploader"] { background:#1c1a27; border:1px dashed #62557d; border-radius:14px; padding:10px; }
+    [data-testid="stMetric"] { background:linear-gradient(145deg,#211c30,#191724); border:1px solid #39304d; padding:18px 20px; border-radius:18px; }
+    [data-testid="stExpander"] { border:1px solid #39304d; border-radius:14px; }
+    hr { border-color:#342d43; }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+
 API_KEY = os.getenv("GEMINI_API_KEY")
+ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "").strip().lower()
 
 # The .env value overrides this default model.
 MODEL_NAME = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
@@ -42,15 +88,26 @@ MODEL_NAME = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
 init_db()
 
 if not st.user.is_logged_in:
-    st.title("✦ GenAI Studio")
-    st.subheader("Welcome to your AI Content Platform")
-    st.write("Sign in with Google to access your workspace.")
-    st.button(
-        "Continue with Google",
-        on_click=st.login,
-        args=["google"],
-        use_container_width=True,
-    )
+    left, center, right = st.columns([1, 2, 1])
+    with center:
+        st.markdown(
+            """
+            <div class="login-wrap">
+                <div class="login-icon">✧</div>
+                <div class="login-title">GenAI Studio</div>
+                <p class="login-copy">A little creativity, powered by AI. Transform your documents and ideas into polished content in just a few clicks.</p>
+                <div class="login-note">YOUR CREATIVE WORKSPACE</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        st.button(
+            "✦  Continue with Google",
+            on_click=st.login,
+            args=["google"],
+            use_container_width=True,
+        )
+        st.caption("Secure sign-in · Your workspace is just one step away")
     st.stop()
 
 google_sub = st.user.get("sub")
@@ -74,6 +131,17 @@ except Exception as error:
     st.error(f"Could not connect your Google account to the database: {error}")
     st.stop()
 
+
+if ADMIN_EMAIL and google_email.strip().lower() == ADMIN_EMAIL:
+    ensure_admin_role(ADMIN_EMAIL)
+
+    current_user = get_or_create_google_user(
+        google_sub=google_sub,
+        name=google_name,
+        email=google_email,
+    )
+
+
 # Prevent one signed-in user's previous output remaining visible after account switch.
 active_user_key = f"active_user_id_{current_user['id']}"
 if st.session_state.get("active_user_id") != current_user["id"]:
@@ -84,7 +152,10 @@ if st.session_state.get("active_user_id") != current_user["id"]:
 # Sidebar navigation and account details
 # ============================================================
 
-st.sidebar.title("✦ GenAI Studio")
+st.sidebar.markdown(
+    "<div class='brand-row'><div class='brand-mark'>✧</div><div><div class='brand-name'>GenAI Studio</div><div class='brand-sub'>CONTENT MAGIC, MADE SIMPLE</div></div></div>",
+    unsafe_allow_html=True,
+)
 st.sidebar.caption(current_user["email"])
 st.sidebar.caption(f"Account type: {current_user['role'].title()}")
 
@@ -135,95 +206,15 @@ if selected_page == "Profile":
     st.stop()
 
 if selected_page == "Admin":
-    st.title("Admin Dashboard")
+    st.markdown("<div class='brand-row'><div class='brand-mark'>✧</div><div><div class='brand-name'>Admin Dashboard</div><div class='brand-sub'>OVERVIEW & USER MANAGEMENT</div></div></div>", unsafe_allow_html=True)
     if current_user["role"] != "admin":
         st.error("You are not authorized to view this page.")
         st.stop()
     all_users = get_all_users()
     st.metric("Registered users", len(all_users))
+    st.subheader("Registered accounts")
     st.dataframe(all_users, use_container_width=True, hide_index=True)
     st.stop()
-
-# ============================================================
-# Interface styling
-# ============================================================
-
-st.markdown(
-    """
-    <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-
-    .stApp {
-        background: #101014;
-        color: #f5f5f5;
-        font-family: 'Inter', sans-serif;
-    }
-
-    .block-container {
-        max-width: 1100px;
-        padding-top: 2rem;
-    }
-
-    .hero {
-        text-align: center;
-        padding: 35px 0;
-    }
-
-    .hero h1 {
-        font-size: 44px;
-        font-weight: 600;
-        letter-spacing: -1.5px;
-    }
-
-    .hero p {
-        color: #a1a1aa;
-        font-size: 16px;
-    }
-
-    .stTextArea textarea {
-        background: #1c1c22 !important;
-        color: #f5f5f5 !important;
-        border: 1px solid #373740 !important;
-        border-radius: 12px !important;
-    }
-
-    .stSelectbox div[data-baseweb="select"] > div {
-        background: #1c1c22;
-        border-color: #373740;
-        color: white;
-    }
-
-    .stButton > button {
-        background: #c4b5fd;
-        color: #171717;
-        border: none;
-        border-radius: 10px;
-        font-weight: 600;
-        padding: 12px;
-    }
-
-    .stButton > button:hover {
-        background: #ddd6fe;
-        color: #171717;
-    }
-
-    .stDownloadButton > button {
-        background: #27272f;
-        color: white;
-        border: 1px solid #40404a;
-        border-radius: 10px;
-    }
-
-    [data-testid="stFileUploader"] {
-        background: #1c1c22;
-        border: 1px dashed #40404a;
-        border-radius: 12px;
-        padding: 10px;
-    }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
 
 # ============================================================
 # Gemini client
@@ -335,7 +326,7 @@ st.markdown(
         margin: 0 0 28px 0;
         text-align: left;
     ">
-        ✦ GenAI Studio
+        ✧ GenAI Studio
     </div>
     """,
     unsafe_allow_html=True,
