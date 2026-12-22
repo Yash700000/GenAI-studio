@@ -75,7 +75,7 @@ st.markdown(
 )
 
 
-API_KEY = os.getenv("GEMINI_API_KEY")
+API_KEY = st.secrets.get("GEMINI_API_KEY") or os.getenv("GEMINI_API_KEY")
 ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "").strip().lower()
 
 # The .env value overrides this default model.
