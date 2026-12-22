@@ -251,3 +251,72 @@ def get_or_create_google_user(google_sub, name, email):
         ).fetchone())
     finally:
         conn.close()
+
+
+def ensure_admin_account(name, email, password):
+    """Create the configured administrator once, or promote its matching account."""
+    name = (name or "Administrator").strip() or "Administrator"
+    email = (email or "").strip().lower()
+    if not email or not password:
+        raise ValueError("Admin email and password must be configured.")
+
+    conn = get_connection()
+    try:
+        existing = conn.execute(
+            "SELECT * FROM users WHERE email = ?", (email,)
+        ).fetchone()
+
+        if existing is None:
+            password_hash, password_salt = hash_password(password)
+            conn.execute(
+                """
+                INSERT INTO users
+                (name, email, password_hash, password_salt, role, created_at)
+                VALUES (?, ?, ?, ?, 'admin', ?)
+                """,
+                (
+                    name,
+                    email,
+                    password_hash,
+                    password_salt,
+                    datetime.now().isoformat(timespec="seconds"),
+                ),
+            )
+        elif existing["role"] != "admin":
+            password_hash, password_salt = hash_password(password)
+            conn.execute(
+                """
+                UPDATE users
+                SET name = ?, password_hash = ?, password_salt = ?, role = 'admin'
+                WHERE id = ?
+                """,
+                (name, password_hash, password_salt, existing["id"]),
+            )
+
+        conn.commit()
+    finally:
+        conn.close()
+
+    
+    conn.close()
+
+
+def ensure_admin_role(admin_email):
+    """Grant admin role only to the email configured by the app owner."""
+    admin_email = (admin_email or "").strip().lower()
+
+    if not admin_email:
+        return False
+
+    conn = get_connection()
+
+    try:
+        cursor = conn.execute(
+            "UPDATE users SET role = 'admin' WHERE email = ?",
+            (admin_email,)
+        )
+        conn.commit()
+        return cursor.rowcount > 0
+
+    finally:
+        conn.close()
